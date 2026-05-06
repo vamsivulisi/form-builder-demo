@@ -1,71 +1,101 @@
-// 2. Center Section: Canvas Element (Recursive)
-import { useDrag, useDrop } from 'react-dnd';
-import * as C from "../../../../util/constants"
+import React from 'react';
+import { useDrop } from 'react-dnd';
+import * as C from "../../../../util/constants";
 import { styles } from '@/util/styles';
-export const CanvasItem = ({ field, onSelect, onDelete, onDropItem, selectedFieldId }) => {
+
+export const CanvasItem = ({
+  field,
+  selectedFieldId,
+  onSelect,
+  onDelete,
+  onDropItem,
+  updateFieldValue
+}) => {
   const isSelected = selectedFieldId === field.id;
-  
+
+  // Drag and Drop logic for nested fields (e.g., row, sections)
   const [{ isOver, canDrop }, drop] = useDrop(() => ({
     accept: C.ITEM_TYPE,
-    drop: (item, monitor) => {
-      if (monitor.didDrop()) return; 
-      onDropItem(item.type, field.id);
-    },
+    drop: (item) => onDropItem(item.type, field.id), // When a field is dropped, insert it
     collect: (monitor) => ({
       isOver: monitor.isOver({ shallow: true }),
       canDrop: monitor.canDrop(),
     }),
   }), [field.id, onDropItem]);
 
-  const isRow = field.type === 'row';
+  const renderField = (field) => {
+    switch (field.type) {
+      case 'text':
+      case 'email':
+      case 'number':
+      case 'password':
+        return <input type={field.type} placeholder={field.placeholder || ''} value={field.value || ''} onChange={(e) => updateFieldValue(field.id, e.target.value)} />;
+      case 'textarea':
+        return <textarea placeholder={field.placeholder || ''} value={field.value || ''} onChange={(e) => updateFieldValue(field.id, e.target.value)} />;
+      case 'select':
+        return (
+          <select value={field.value || ''} onChange={(e) => updateFieldValue(field.id, e.target.value)}>
+            {(field.props?.options || []).map((option, idx) => (
+              <option key={idx} value={option.value}>{option.label}</option>
+            ))}
+          </select>
+        );
+      case 'checkbox':
+        return <input type="checkbox" checked={field.value || false} onChange={(e) => updateFieldValue(field.id, e.target.checked)} />;
+      case 'radio':
+        return (field.props?.options || []).map((option, idx) => (
+          <label key={idx}>
+            <input
+              type="radio"
+              name={field.id}
+              value={option.value}
+              checked={field.value === option.value}
+              onChange={() => updateFieldValue(field.id, option.value)}
+            />
+            {option.label}
+          </label>
+        ));
+      default:
+        return <div>{field.type}</div>;
+    }
+  };
 
   return (
     <div
-      ref={isRow ? drop : null}
-      onClick={(e) => {
-        e.stopPropagation();
-        onSelect(field);
-      }}
+      ref={drop}
       style={{
         ...styles.canvasItem,
-        gridColumn: `span ${field.width || 12}`,
         border: isSelected ? '2px solid #007bff' : '1px solid #ddd',
         backgroundColor: isOver && canDrop ? '#e8f4ff' : '#fff',
-        padding: isRow ? '25px 15px 15px 15px' : '15px',
+        gridColumn: `span ${field.width || 12}`,
       }}
+      onClick={() => onSelect(field)}
     >
       <button 
-        style={styles.deleteBtn} 
+        style={styles.deleteBtn}
         onClick={(e) => { e.stopPropagation(); onDelete(field.id); }}
-      >✕</button>
-
-      <div style={{ pointerEvents: 'none', marginBottom: isRow ? '15px' : '0' }}>
-        <strong>{field.label}</strong> {field.required && <span style={{color: 'red'}}>*</span>}
-        {!isRow && (
-          <p style={{ margin: '5px 0 0 0', fontSize: '12px', color: '#666' }}>
-            [{field.type}] {field.placeholder ? `Placeholder: ${field.placeholder}` : ''}
-          </p>
-        )}
+      >
+        ✕
+      </button>
+      <div>
+        <strong>{field.label}</strong> {field.required && <span style={{ color: 'red' }}>*</span>}
+        {renderField(field)}
       </div>
 
-      {isRow && (
+      {/* If this is a row, render nested fields */}
+      {field.children && field.children.length > 0 && (
         <div style={styles.nestedGridLayer}>
-          {!field.children || field.children.length === 0 ? (
-            <div style={{ color: '#aaa', fontSize: '12px', gridColumn: 'span 12', textAlign: 'center', padding: '10px' }}>
-              Drop items inside this row
-            </div>
-          ) : (
-            field.children.map((child) => (
-              <CanvasItem
-                key={child.id}
-                field={child}
-                onSelect={onSelect}
-                onDelete={onDelete}
-                onDropItem={onDropItem}
-                selectedFieldId={selectedFieldId}
-              />
-            ))
-          )}
+          {field.children.map((child) => (
+            <CanvasItem
+              key={child.id}
+              field={child}
+              selectedFieldId={selectedFieldId}
+              onSelect={onSelect}
+              onDelete={onDelete}
+              onDropItem={onDropItem}
+              updateFieldValue={updateFieldValue}
+            />
+          ))}
         </div>
       )}
     </div>

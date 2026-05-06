@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 
 export function proxy(request) {
   // 1. Get the requested URL path
+  return NextResponse.next();
   const path = request.nextUrl.pathname;
 
   // 2. Read the user's role from cookies 

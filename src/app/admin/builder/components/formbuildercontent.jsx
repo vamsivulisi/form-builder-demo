@@ -1,20 +1,20 @@
-import { deleteItem, insertItem, updateItemInTree } from '@/util/helpers';
-import React, { useState, useEffect } from 'react';
-import { useDrag, useDrop } from 'react-dnd';
+import React, { useState } from 'react';
+import { useDrop } from 'react-dnd';
 import { PaletteItem } from './PaletteItem';
 import { PropertiesPanel } from './PropertiesPanel';
-import * as C from "../../../../util/constants"
+import * as C from "../../../../util/constants";
 import { styles } from '@/util/styles';
 import { CanvasItem } from './CanvasItem';
+import GridLayout, { useContainerWidth } from 'react-grid-layout';
 
-
-
-
+// Main Form Builder Component
 export function FormBuilderContent() {
   const [formFields, setFormFields] = useState([]);
   const [selectedFieldId, setSelectedFieldId] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const {width, containerRef, mounted} = useContainerWidth();
 
+  // Helper function to find a field by its ID in a potentially nested tree
   const findFieldById = (fields, id) => {
     for (const field of fields) {
       if (field.id === id) return field;
@@ -26,17 +26,18 @@ export function FormBuilderContent() {
     return null;
   };
 
+  // Drag-and-drop hook
   const [{ isOver }, drop] = useDrop(() => ({
     accept: C.ITEM_TYPE,
-    drop: (item, monitor) => {
-      if (monitor.didDrop()) return; 
-      addFieldToCanvas(item.type, null);
+    drop: (item) => {
+      addFieldToCanvas(item.type);
     },
     collect: (monitor) => ({
       isOver: monitor.isOver({ shallow: true }),
     }),
   }));
 
+  // Function to add a field to the canvas
   const addFieldToCanvas = (type, parentId = null) => {
     const template = C.ELEMENT_TYPES.find((el) => el.type === type);
     const newField = {
@@ -47,25 +48,32 @@ export function FormBuilderContent() {
       ...(type === 'row' ? { children: [] } : { placeholder: '', required: false }),
     };
 
-    setFormFields((prev) => insertItem(prev, parentId, newField));
+    setFormFields((prev) => [...prev, newField]);
     setSelectedFieldId(newField.id);
   };
 
+  // Function to remove a field
   const handleRemoveField = (id) => {
-    setFormFields((prev) => deleteItem(prev, id));
+    setFormFields((prev) => prev.filter((item) => item.id !== id));
     if (selectedFieldId === id) setSelectedFieldId(null);
   };
 
+  // Function to save field properties
   const handleSaveProperties = (updatedField) => {
-    setFormFields((prev) => updateItemInTree(prev, updatedField));
+    setFormFields((prev) =>
+      prev.map((item) => (item.id === updatedField.id ? updatedField : item))
+    );
   };
 
+  // Find the selected field's data
   const selectedFieldData = findFieldById(formFields, selectedFieldId);
+
+  // Function to handle form publishing (simulated)
   const handlePublish = async () => {
     const formSchema = {
       formId: `form_${Date.now()}`,
       createdAt: new Date().toISOString(),
-      fields: formFields, 
+      fields: formFields,
     };
 
     try {
@@ -80,10 +88,8 @@ export function FormBuilderContent() {
       const result = await response.json();
 
       if (response.ok) {
-        console.log('Successfully routed through Node to Java:', result);
-        alert('Form successfully generated, Please login as user to check!');
+        alert('Form successfully generated!');
       } else {
-        console.error('Failed to save form:', result.error);
         alert(`Failed to publish form: ${result.error}`);
       }
     } catch (error) {
@@ -91,46 +97,73 @@ export function FormBuilderContent() {
       alert('Network error while contacting the Node layer.');
     }
   };
+
   return (
     <>
       <div style={styles.header}>
         <h2 style={styles.h2}>Drag & Drop Form Builder (Nested)</h2>
-        <button style={styles.publishBtn} onClick={() => handlePublish()}>🚀 Publish</button>
+        <button style={styles.publishBtn} onClick={handlePublish}>🚀 Publish</button>
       </div>
 
       <div style={styles.container}>
-        {/* Left Section */}
+        {/* Left Section (Palette for fields) */}
         <div style={styles.sidebar}>
           <h3>Elements</h3>
-          {C.ELEMENT_TYPES.map((element) => <PaletteItem key={element.type} element={element} />)}
+          {C.ELEMENT_TYPES.map((element) => (
+            <PaletteItem key={element.type} element={element} />
+          ))}
         </div>
 
-        {/* Center Section */}
-        <div 
-          ref={drop} 
+        {/* Center Section (Canvas to drop and arrange fields) */}
+        <div
+          ref={drop}
           style={{ ...styles.canvas, backgroundColor: isOver ? '#e8f4ff' : '#fafafa' }}
-          onClick={() => setSelectedFieldId(null)} 
+          onClick={() => setSelectedFieldId(null)}
         >
+          <div ref={containerRef}>
           {formFields.length === 0 ? (
             <div style={styles.emptyState}>Drop elements here</div>
           ) : (
-            <div style={styles.gridLayer}>
+            <GridLayout
+              className="layout"
+              cols={12}
+              rowHeight={100}
+              gridConfig={{cols:12, rowHeight:60}}
+              width={width}
+              isDraggable={true}
+              isResizable={true}
+            >
               {formFields.map((field) => (
-                <CanvasItem
+                <div
                   key={field.id}
-                  field={field}
-                  selectedFieldId={selectedFieldId}
-                  onSelect={(f) => setSelectedFieldId(f.id)}
-                  onDelete={handleRemoveField}
-                  onDropItem={addFieldToCanvas}
-                />
+                  data-grid={{ i: field.id, x: 0, y: 0, w: 12, h: 2 }}
+                >
+                  <CanvasItem
+                    field={field}
+                    selectedFieldId={selectedFieldId}
+                    onSelect={(f) => setSelectedFieldId(f.id)}
+                    onDelete={handleRemoveField}
+                    onDropItem={addFieldToCanvas}
+                    updateFieldValue={(id, value) => {
+                      setFormFields((prev) =>
+                        prev.map((item) =>
+                          item.id === id ? { ...item, value } : item
+                        )
+                      );
+                    }}
+                  />
+                </div>
               ))}
-            </div>
+            </GridLayout>
           )}
+          </div>
         </div>
 
-        {/* Right Section */}
-        <PropertiesPanel selectedField={selectedFieldData} onSave={handleSaveProperties} />
+        {/* Right Section (Properties panel for selected field) */}
+        <PropertiesPanel
+          selectedField={selectedFieldData}
+          onSave={handleSaveProperties}
+        />
       </div>
 
       {/* JSON Publish Modal */}

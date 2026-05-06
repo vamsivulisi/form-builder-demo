@@ -12,26 +12,27 @@ export default function LoginPage() {
   const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
+    router.push('/admin/builder')
+    // const res = await fetch('/api/auth/login', {
+    //   method: 'POST',
+    //   headers: { 'Content-Type': 'application/json' },
+    //   body: JSON.stringify({ username, password }),
+    // });
 
-    const res = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
-    });
-
-    if (res.ok) {
-      const data = await res.json();
+    // if (res.ok) {
+    //   const data = await res.json();
       
-      // The cookie is now set by the server. 
-      // We just route them to their designated area based on the proxy.js rules.
-      if (data.role === 'admin') {
-        router.push('/admin/builder');
-      } else {
-        router.push('/active-user/generated-form');
-      }
-    } else {
-      setError('Invalid username or password');
-    }
+    //   // The cookie is now set by the server. 
+    //   // We just route them to their designated area based on the proxy.js rules.
+    //   if (data.role === 'admin') {
+    //     router.push('/admin/builder');
+    //   } else {
+    //     router.push('/active-user/generated-form');
+    //   }
+    // } else {
+    //   // setError('Invalid username or password');
+    //   router.push('/admin/builder')
+    // }
   };
 
   return (
